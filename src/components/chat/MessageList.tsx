@@ -3,6 +3,7 @@
 import { useMessages } from '@/hooks/useMessages';
 import { Message } from '@/lib/types';
 import { useEffect, useRef } from 'react';
+import ChatMessageWithDropdowns from './ChatMessageWithDropdowns';
 
 interface MessageListProps {
   chatId: string;
@@ -11,6 +12,19 @@ interface MessageListProps {
 export default function MessageList({ chatId }: MessageListProps) {
   const { messages, isLoading } = useMessages(chatId);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  // 🚨 LOG PARA VER TODOS LOS MENSAJES QUE LLEGAN
+  console.log('=== TODOS LOS MENSAJES ===');
+  console.log('Total mensajes:', messages.length);
+  messages.forEach((msg, index) => {
+    console.log(`Mensaje ${index + 1}:`, {
+      id: msg.id,
+      role: msg.role,
+      content: msg.content.substring(0, 100) + '...',
+      metadata: msg.metadata,
+      hasMetadata: !!msg.metadata && Object.keys(msg.metadata).length > 0
+    });
+  });
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -74,21 +88,23 @@ export default function MessageList({ chatId }: MessageListProps) {
 
               {/* Message content */}
               <div className="flex-1">
-                <div
-                  className={`px-4 py-3 rounded-2xl ${
-                    message.role === 'user'
-                      ? 'bg-gray-900 text-white'
-                      : message.role === 'assistant'
-                      ? 'bg-gray-50 text-gray-900 border border-gray-200'
-                      : message.role === 'system'
-                      ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                      : 'bg-blue-50 text-blue-800 border border-blue-200'
-                  }`}
-                >
-                  <div className="whitespace-pre-wrap text-sm leading-relaxed">
-                    {message.content}
+                {message.role === 'assistant' ? (
+                  <ChatMessageWithDropdowns message={message} />
+                ) : (
+                  <div
+                    className={`px-4 py-3 rounded-2xl ${
+                      message.role === 'user'
+                        ? 'bg-gray-900 text-white'
+                        : message.role === 'system'
+                        ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                        : 'bg-blue-50 text-blue-800 border border-blue-200'
+                    }`}
+                  >
+                    <div className="whitespace-pre-wrap text-sm leading-relaxed">
+                      {message.content}
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* Timestamp and metadata */}
                 <div className={`text-xs mt-2 ${

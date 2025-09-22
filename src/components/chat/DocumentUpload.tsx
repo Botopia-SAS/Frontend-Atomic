@@ -14,7 +14,7 @@ export default function DocumentUpload({ chatId }: DocumentUploadProps) {
   const { addDocument, isAdding } = useDocuments(chatId);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
-  const [, setUploadProgress] = useState(0);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [description, setDescription] = useState<string>('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -67,14 +67,31 @@ export default function DocumentUpload({ chatId }: DocumentUploadProps) {
   const handleUpload = async () => {
     if (!selectedFile) return;
 
+    console.log('🚀 DOCUMENTO: Iniciando proceso de carga de documento');
+    console.log('📁 DOCUMENTO: Archivo seleccionado:', {
+      fileName: selectedFile.name,
+      fileSize: selectedFile.size,
+      fileType: selectedFile.type,
+      chatId: chatId,
+      description: description
+    });
+
     setIsUploading(true);
     setUploadProgress(0);
 
     try {
+      // Verificar variables de entorno
+      const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+      const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
+
+      if (!cloudName || !uploadPreset) {
+        throw new Error('Variables de entorno de Cloudinary no configuradas correctamente');
+      }
+
       // Log de configuración
-      console.log('Cloudinary Config:', {
-        cloudName: process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,
-        uploadPreset: process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET,
+      console.log('☁️ CLOUDINARY: Configuración:', {
+        cloudName,
+        uploadPreset,
         fileName: selectedFile.name,
         fileSize: selectedFile.size,
         fileType: selectedFile.type
@@ -83,21 +100,30 @@ export default function DocumentUpload({ chatId }: DocumentUploadProps) {
       // Crear FormData para Cloudinary
       const formData = new FormData();
       formData.append('file', selectedFile);
-      formData.append('upload_preset', process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET!);
+      formData.append('upload_preset', uploadPreset);
       formData.append('resource_type', 'raw'); // Para archivos no de imagen
 
-      const uploadUrl = `https://api.cloudinary.com/v1_1/${process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME}/raw/upload`;
-      console.log('Upload URL:', uploadUrl);
+      const uploadUrl = `https://api.cloudinary.com/v1_1/${cloudName}/raw/upload`;
+      console.log('🌐 CLOUDINARY: URL de subida:', uploadUrl);
+      console.log('📦 CLOUDINARY: FormData preparado para envío');
 
       // Subir a Cloudinary
+      console.log('⬆️ CLOUDINARY: Enviando archivo...');
       const response = await fetch(uploadUrl, {
         method: 'POST',
         body: formData,
       });
 
+      console.log('📥 CLOUDINARY: Respuesta recibida:', {
+        status: response.status,
+        statusText: response.statusText,
+        ok: response.ok,
+        headers: Object.fromEntries(response.headers.entries())
+      });
+
       if (!response.ok) {
         const errorText = await response.text();
-        console.error('Cloudinary Error Response:', {
+        console.error('❌ CLOUDINARY: Error en respuesta:', {
           status: response.status,
           statusText: response.statusText,
           error: errorText
@@ -107,29 +133,67 @@ export default function DocumentUpload({ chatId }: DocumentUploadProps) {
 
       const cloudinaryResult = await response.json();
 
+      // Verificar que la respuesta de Cloudinary tenga los campos necesarios
+      if (!cloudinaryResult.secure_url) {
+        throw new Error('Respuesta inválida de Cloudinary: falta secure_url');
+      }
+
+      console.log('✅ CLOUDINARY: Archivo subido exitosamente:', {
+        public_id: cloudinaryResult.public_id || 'unknown',
+        secure_url: cloudinaryResult.secure_url,
+        url: cloudinaryResult.url || 'unknown',
+        format: cloudinaryResult.format || 'unknown',
+        resource_type: cloudinaryResult.resource_type || 'unknown',
+        bytes: cloudinaryResult.bytes || 0
+      });
+
+      // Preparar datos para el backend (solo los campos necesarios)
+      const documentData = {
+        conversation_id: chatId,  // Cambiado de chat_id a conversation_id
+        url: cloudinaryResult.secure_url,
+        description: description || `Archivo ${selectedFile.name}`,
+      };
+
+      console.log('📨 BACKEND: Enviando documento al backend:', documentData);
+
       // Agregar documento al chat
       addDocument(
+        documentData,
         {
-          chat_id: chatId,
-          url: cloudinaryResult.secure_url,
-          row_titles: 1,
-          columns_explication: {},
-          context: description || `Archivo ${selectedFile.name}`,
-        },
-        {
-          onSuccess: () => {
+          onSuccess: (result) => {
+            console.log('✅ BACKEND: Documento agregado exitosamente:', result);
+            setIsUploading(false);
             closeModal();
             alert('Archivo subido exitosamente');
           },
           onError: (error) => {
-            console.error('Error al agregar documento:', error);
+            console.error('❌ BACKEND: Error al agregar documento:', error);
+
+            const errorDetails = {
+              message: error instanceof Error ? error.message : 'Error desconocido',
+              stack: error instanceof Error ? error.stack : undefined,
+              name: error instanceof Error ? error.name : 'UnknownError',
+              type: typeof error
+            };
+
+            console.error('❌ BACKEND: Detalles del error:', errorDetails);
             alert('Error al agregar el documento al chat');
+            setIsUploading(false);
           },
         }
       );
 
     } catch (error) {
-      console.error('Error uploading file:', error);
+      console.error('❌ DOCUMENTO: Error general en el proceso:', error);
+
+      const errorDetails = {
+        message: error instanceof Error ? error.message : 'Error desconocido',
+        stack: error instanceof Error ? error.stack : undefined,
+        name: error instanceof Error ? error.name : 'UnknownError',
+        type: typeof error
+      };
+
+      console.error('❌ DOCUMENTO: Detalles del error:', errorDetails);
       alert('Error al subir el archivo');
       setIsUploading(false);
     }
@@ -196,7 +260,7 @@ export default function DocumentUpload({ chatId }: DocumentUploadProps) {
               <div className="w-full bg-gray-200 rounded-full h-2">
                 <div
                   className="bg-blue-600 h-2 rounded-full transition-all duration-300"
-                  style={{ width: isUploading ? '50%' : '100%' }}
+                  style={{ width: isUploading ? '50%' : isAdding ? '100%' : `${uploadProgress}%` }}
                 />
               </div>
             </div>

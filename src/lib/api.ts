@@ -9,22 +9,64 @@ export const api = axios.create({
   },
 });
 
+// Interceptor para requests
+api.interceptors.request.use(
+  (config) => {
+    console.log('🌐 API REQUEST: Enviando petición');
+    console.log('📤 API REQUEST: Detalles:', {
+      url: config.url,
+      method: config.method?.toUpperCase(),
+      baseURL: config.baseURL,
+      data: config.data,
+      params: config.params,
+      headers: config.headers
+    });
+    return config;
+  },
+  (error) => {
+    console.error('❌ API REQUEST: Error en configuración de request:', error);
+    return Promise.reject(error);
+  }
+);
+
 // Interceptor para manejo de errores
 api.interceptors.response.use(
   (response) => {
-    console.log('API Success:', {
+    console.log('✅ API RESPONSE: Respuesta exitosa');
+    console.log('📥 API RESPONSE: Detalles:', {
       url: response.config?.url,
-      method: response.config?.method,
+      method: response.config?.method?.toUpperCase(),
       status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
       data: response.data
     });
     return response.data;
   },
   (error) => {
-    console.error('API Error Full:', error);
-    console.error('Error config:', error.config);
-    console.error('Error response:', error.response);
-    console.error('Error request:', error.request);
+    console.error('❌ API ERROR: Error en respuesta');
+    console.error('❌ API ERROR: Error completo:', error);
+
+    if (error.config) {
+      console.error('❌ API ERROR: Configuración de la request:', {
+        url: error.config.url,
+        method: error.config.method?.toUpperCase(),
+        baseURL: error.config.baseURL,
+        data: error.config.data,
+        headers: error.config.headers
+      });
+    }
+
+    if (error.response) {
+      console.error('❌ API ERROR: Respuesta del servidor:', {
+        status: error.response.status,
+        statusText: error.response.statusText,
+        headers: error.response.headers,
+        data: error.response.data
+      });
+    } else if (error.request) {
+      console.error('❌ API ERROR: Request enviado pero sin respuesta:', error.request);
+    }
 
     const errorDetails = {
       url: error.config?.url || 'Unknown URL',
@@ -36,7 +78,7 @@ api.interceptors.response.use(
       code: error.code || 'No error code'
     };
 
-    console.error('Parsed Error details:', errorDetails);
+    console.error('❌ API ERROR: Resumen del error:', errorDetails);
     throw error;
   }
 );
@@ -68,15 +110,22 @@ export const chatAPI = {
     api.delete(`/messages/${id}`),
 
   // Documents
-  getChatDocuments: (chatId: string) =>
-    api.get(`/chats/${chatId}/documents`),
+  getChatDocuments: (chatId: string) => {
+    console.log('📋 API DOCUMENTS: Obteniendo documentos del chat:', chatId);
+    return api.get(`/chats/${chatId}/documents`);
+  },
   addDocument: (data: {
-    chat_id: string;
+    conversation_id: string;
     url: string;
-    row_titles?: number;
-    columns_explication?: Record<string, unknown>;
-    context?: string;
-  }) => api.post('/documents', data),
-  deleteDocument: (id: string) =>
-    api.delete(`/documents/${id}`),
+    description: string;
+  }) => {
+    console.log('📄 API DOCUMENTS: Agregando documento');
+    console.log('📄 API DOCUMENTS: Datos del documento:', data);
+    console.log('📄 API DOCUMENTS: Endpoint: POST /documents');
+    return api.post('/documents', data);
+  },
+  deleteDocument: (id: string) => {
+    console.log('🗑️ API DOCUMENTS: Eliminando documento:', id);
+    return api.delete(`/documents/${id}`);
+  },
 };
